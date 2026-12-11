@@ -10,7 +10,7 @@ import styles from "../finance.module.scss";
 import ReceiptModal from "./receipt";
 import { useConfirm } from '../../shared/confirm-modal';
 
-const FreshForm = ({ customers, stages, products, siteId, productTypes }) => {
+const FreshForm = ({ customers, stages, products, siteId, productTypes, salesCategoryId }) => {
   const activeSite = useSelector((store) => store.activeSite);
   const user = useSelector((store) => store.user);
   const userTypes = useSelector((store) => store.user?.userTypes || []);
@@ -29,7 +29,7 @@ const FreshForm = ({ customers, stages, products, siteId, productTypes }) => {
     basePrice: 0,
     totalPrice: 0,
   });
-  const freshFishTypeId = productTypes.find(t => {
+  const freshFishTypeId = salesCategoryId || productTypes.find(t => {
       const n = t.name?.toLowerCase() || '';
       return n === 'fresh-fish' || n.includes('fresh fish');
   })?.id;

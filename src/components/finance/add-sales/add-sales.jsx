@@ -133,23 +133,23 @@ const AddSales = () => {
                             <h4 className="mb-3 mb-md-0">Add New Sale</h4>
                             <div style={{ width: '18%', minWidth: '150px' }}>
                                 <CustomDropdown
-                                    value={salesType || ''}
+                                    value={selectedProductTypeId || ''}
                                     onChange={(val) => {
-                                        const pt = productTypes.find(p => p.name === val);
-                                        setSalesType(val);
-                                        setSelectedProductTypeId(pt ? pt.id : '');
+                                        const pt = productTypes.find(p => String(p.id) === String(val));
+                                        setSelectedProductTypeId(val);
+                                        setSalesType(pt ? pt.name : '');
                                     }}
                                     placeholder="Select Sales Type"
                                     className={`py-2 bg-light-subtle shadow-none border-1 ${styles.inputs}`}
                                     options={productTypes.map(pt => ({
-                                        value: pt.name,
+                                        value: pt.id,
                                         label: formatTypeLabel(pt.name)
                                     }))}
                                 />
                             </div>
                         </div>
 
-                        {salesType === '' && (
+                        {!selectedProductTypeId && (
                             <div
                                 style={{ height: '15vh' }}
                                 className="text-muted fs-5 d-flex flex-column flex-md-row gap-3 align-items-center justify-content-center fw-semibold"
@@ -159,16 +159,16 @@ const AddSales = () => {
                                 </p>
                                 <div style={{ width: '18%', minWidth: '150px' }}>
                                     <CustomDropdown
-                                        value={salesType || ''}
+                                        value={selectedProductTypeId || ''}
                                         onChange={(val) => {
-                                            const pt = productTypes.find(p => p.name === val);
-                                            setSalesType(val);
-                                            setSelectedProductTypeId(pt ? pt.id : '');
+                                            const pt = productTypes.find(p => String(p.id) === String(val));
+                                            setSelectedProductTypeId(val);
+                                            setSalesType(pt ? pt.name : '');
                                         }}
                                         placeholder="Select Sales Type"
                                         className={`py-2 bg-light-subtle shadow-none border-1 ${styles.inputs}`}
                                         options={productTypes.map(pt => ({
-                                            value: pt.name,
+                                            value: pt.id,
                                             label: formatTypeLabel(pt.name)
                                         }))}
                                     />
@@ -176,10 +176,18 @@ const AddSales = () => {
                             </div>
                         )}
 
-                        {salesType && (() => {
+                        {selectedProductTypeId && (() => {
                             const FormComponent = getSalesForm(salesType);
                             return FormComponent ? (
-                                <FormComponent customers={customers} stages={stages} products={products} siteId={resolvedSiteId} productTypes={productTypes} />
+                                <FormComponent
+                                    key={selectedProductTypeId}
+                                    customers={customers}
+                                    stages={stages}
+                                    products={products}
+                                    siteId={resolvedSiteId}
+                                    productTypes={productTypes}
+                                    salesCategoryId={selectedProductTypeId}
+                                />
                             ) : null;
                         })()}
                     </main>

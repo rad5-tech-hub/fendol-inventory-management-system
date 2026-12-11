@@ -12,7 +12,7 @@ import EmptyState from "../../shared/empty-state/EmptyState";
 import ReceiptModal from './receipt';
 import { useConfirm } from '../../shared/confirm-modal';
 
-const SalesForm = ({ customers, stages, products, siteId, productTypes }) => {
+const SalesForm = ({ customers, stages, products, siteId, productTypes, salesCategoryId }) => {
     const activeSite = useSelector((store) => store.activeSite);
     const user = useSelector((store) => store.user);
     const userTypes = useSelector((store) => store.user?.userTypes || []);
@@ -28,7 +28,7 @@ const SalesForm = ({ customers, stages, products, siteId, productTypes }) => {
         fullName: '',
         amountPaid: null
     });
-    const dryFishTypeId = productTypes.find(t => {
+    const dryFishTypeId = salesCategoryId || productTypes.find(t => {
         const n = t.name?.toLowerCase() || '';
         return n === 'dry' || n.includes('dry fish') || n.includes('dry');
     })?.id;

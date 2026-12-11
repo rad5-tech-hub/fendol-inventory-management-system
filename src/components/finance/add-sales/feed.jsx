@@ -12,13 +12,13 @@ import EmptyState from "../../shared/empty-state/EmptyState";
 import ReceiptModal from './receipt';
 import { useConfirm } from '../../shared/confirm-modal';
 
-const FeedForm = ({ customers, stages, products, siteId, productTypes }) => {
+const FeedForm = ({ customers, stages, products, siteId, productTypes, salesCategoryId }) => {
     const activeSite = useSelector((store) => store.activeSite);
     const user = useSelector((store) => store.user);
     const userTypes = useSelector((store) => store.user?.userTypes || []);
     const isSuperAdmin = userTypes.includes('super_admin');
     const resolvedSiteId = siteId || (isSuperAdmin ? (activeSite?.id || 'all') : (user?.siteId || user?.userSites?.[0]?.id || ''));
-    const feedTypeId = productTypes.find(t => t.name?.toLowerCase() === 'feed')?.id;
+    const feedTypeId = salesCategoryId || productTypes.find(t => t.name?.toLowerCase() === 'feed')?.id;
     const [feedProducts, setFeedProducts] = useState([]);
     const [feedProductsLoading, setFeedProductsLoading] = useState(true);
     const [feedData, setFeedData] = useState({
