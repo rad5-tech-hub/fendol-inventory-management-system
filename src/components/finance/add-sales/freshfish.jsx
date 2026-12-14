@@ -9,6 +9,8 @@ import useIsHatcheryContext from '../../shared/hooks/useIsHatcheryContext';
 import styles from "../finance.module.scss";
 import ReceiptModal from "./receipt";
 import { useConfirm } from '../../shared/confirm-modal';
+import ReferralCodeInput from '../../referral/ReferralCodeInput';
+import { recordReferral } from '../../referral/referralApi';
 
 const FreshForm = ({ customers, stages, products, siteId, productTypes, salesCategoryId }) => {
   const activeSite = useSelector((store) => store.activeSite);
@@ -51,6 +53,7 @@ const FreshForm = ({ customers, stages, products, siteId, productTypes, salesCat
   const isHatcheryContext = useIsHatcheryContext();
   const [isWalkIn, setIsWalkIn] = useState(false);
   const [walkInName, setWalkInName] = useState('');
+  const [referralCode, setReferralCode] = useState('');
   const [ConfirmDialog, confirm] = useConfirm();
 
   useEffect(() => {
@@ -243,8 +246,8 @@ const FreshForm = ({ customers, stages, products, siteId, productTypes, salesCat
         siteId: resolvedSiteId
       };
       const payload = (isHatcheryContext && isWalkIn)
-        ? { ...basePayload, customerName: walkInName.trim() }
-        : { ...basePayload, customerId: freshData.customerId };
+        ? { ...basePayload, customerName: walkInName.trim(), ...(referralCode.trim() ? { referralCode: referralCode.trim() } : {}) }
+        : { ...basePayload, customerId: freshData.customerId, ...(referralCode.trim() ? { referralCode: referralCode.trim() } : {}) };
       const saleResponse = await Api.post("/sales", payload);
       if (saleResponse.status < 200 || saleResponse.status >= 300) {
         throw new Error(saleResponse.data?.message || "Sale failed!");
@@ -253,6 +256,29 @@ const FreshForm = ({ customers, stages, products, siteId, productTypes, salesCat
       const transactionId = saleResponse.data.data?.transactionId;
       if (!transactionId) {
         throw new Error("Transaction ID not found. Please try again.");
+      }
+
+      if (referralCode.trim()) {
+        const matchedCust = customer.find((c) => c.id === freshData.customerId);
+        const netOrderAmount = Math.max(0, (Number(freshData.totalPrice) || 0) - (freshData.category === "Marketer" ? 0 : (Number(freshData.discount) || 0)));
+        const paidAmount = ["customer_balance", "Credit"].includes(freshData.paymentType)
+          ? (freshData.paymentType === "customer_balance" ? netOrderAmount : 0)
+          : (Number(freshData.amountPaid) || 0);
+        recordReferral({
+          referralCode: referralCode.trim(),
+          saleReference: saleResponse.data.data?.receiptNumber || String(transactionId),
+          saleId: String(transactionId),
+          channel: "in_store",
+          orderAmount: netOrderAmount,
+          amountPaid: paidAmount,
+          transactionDate: new Date().toISOString(),
+          customer: {
+            key: freshData.customerId ? `customer:${freshData.customerId}` : `walkin:${(walkInName.trim() || "guest").toLowerCase()}`,
+            name: matchedCust?.fullName || matchedCust?.name || walkInName.trim() || freshData.fullName || undefined,
+            email: matchedCust?.email || undefined,
+            phone: matchedCust?.phoneNumber || matchedCust?.phone || undefined,
+          },
+        }).catch((e) => console.warn("Referral recording skipped:", e));
       }
 
       // Update sales toast to success
@@ -310,6 +336,7 @@ const FreshForm = ({ customers, stages, products, siteId, productTypes, salesCat
       setCustomerSearch("");
       setIsWalkIn(false);
       setWalkInName('');
+      setReferralCode('');
       setFilteredPonds(stage);
       fetchCustomers();
     } catch (error) {
@@ -573,6 +600,11 @@ const FreshForm = ({ customers, stages, products, siteId, productTypes, salesCat
               />
             </Col>
           )}
+        </Row>
+        <Row className="mb-3">
+          <Col md={6}>
+            <ReferralCodeInput value={referralCode} onChange={setReferralCode} />
+          </Col>
         </Row>
         <div className="text-end">
           <Button

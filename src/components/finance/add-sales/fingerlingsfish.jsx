@@ -9,6 +9,8 @@ import useIsHatcheryContext from '../../shared/hooks/useIsHatcheryContext';
 import styles from "../finance.module.scss";
 import ReceiptModal from "./receipt";
 import { useConfirm } from '../../shared/confirm-modal';
+import ReferralCodeInput from '../../referral/ReferralCodeInput';
+import { recordReferral } from '../../referral/referralApi';
 
 const FingerlingsForm = ({ customers, stages, products, siteId, productTypes, salesCategoryId }) => {
   const activeSite = useSelector((store) => store.activeSite);
@@ -52,6 +54,7 @@ const FingerlingsForm = ({ customers, stages, products, siteId, productTypes, sa
   const isHatcheryContext = useIsHatcheryContext();
   const [isWalkIn, setIsWalkIn] = useState(false);
   const [walkInName, setWalkInName] = useState('');
+  const [referralCode, setReferralCode] = useState('');
   const [ConfirmDialog, confirm] = useConfirm();
 
   // Initialize data from props
@@ -246,8 +249,8 @@ const FingerlingsForm = ({ customers, stages, products, siteId, productTypes, sa
         siteId: resolvedSiteId
       };
       const payload = (isHatcheryContext && isWalkIn)
-        ? { ...basePayload, customerName: walkInName.trim() }
-        : { ...basePayload, customerId: fingerlingsData.customerId };
+        ? { ...basePayload, customerName: walkInName.trim(), ...(referralCode.trim() ? { referralCode: referralCode.trim() } : {}) }
+        : { ...basePayload, customerId: fingerlingsData.customerId, ...(referralCode.trim() ? { referralCode: referralCode.trim() } : {}) };
       const saleResponse = await Api.post("/sales", payload);
       if (saleResponse.status < 200 || saleResponse.status >= 300) {
         throw new Error(saleResponse.data?.message || "Sale failed!");
@@ -256,6 +259,29 @@ const FingerlingsForm = ({ customers, stages, products, siteId, productTypes, sa
       const transactionId = saleResponse.data.data?.transactionId;
       if (!transactionId) {
         throw new Error("Transaction ID not found. Please try again.");
+      }
+
+      if (referralCode.trim()) {
+        const matchedCust = customer.find((c) => c.id === fingerlingsData.customerId);
+        const netOrderAmount = Math.max(0, (Number(fingerlingsData.totalPrice) || 0) - (fingerlingsData.category === "Marketer" ? 0 : (Number(fingerlingsData.discount) || 0)));
+        const paidAmount = ["customer_balance", "Credit"].includes(fingerlingsData.paymentType)
+          ? (fingerlingsData.paymentType === "customer_balance" ? netOrderAmount : 0)
+          : (Number(fingerlingsData.amountPaid) || 0);
+        recordReferral({
+          referralCode: referralCode.trim(),
+          saleReference: saleResponse.data.data?.receiptNumber || String(transactionId),
+          saleId: String(transactionId),
+          channel: "in_store",
+          orderAmount: netOrderAmount,
+          amountPaid: paidAmount,
+          transactionDate: new Date().toISOString(),
+          customer: {
+            key: fingerlingsData.customerId ? `customer:${fingerlingsData.customerId}` : `walkin:${(walkInName.trim() || "guest").toLowerCase()}`,
+            name: matchedCust?.fullName || matchedCust?.name || walkInName.trim() || fingerlingsData.fullName || undefined,
+            email: matchedCust?.email || undefined,
+            phone: matchedCust?.phoneNumber || matchedCust?.phone || undefined,
+          },
+        }).catch((e) => console.warn("Referral recording skipped:", e));
       }
 
       // Update sales toast to success
@@ -566,6 +592,11 @@ const FingerlingsForm = ({ customers, stages, products, siteId, productTypes, sa
               />
             </Col>
           )}
+        </Row>
+        <Row className="mb-3">
+          <Col md={6}>
+            <ReferralCodeInput value={referralCode} onChange={setReferralCode} />
+          </Col>
         </Row>
         <div className="text-end">
           <Button

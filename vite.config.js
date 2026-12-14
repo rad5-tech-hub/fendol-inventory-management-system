@@ -7,6 +7,13 @@ export default defineConfig({
   server: {
     port: 3000,
     open: true,
+    proxy: {
+      '/referral-api': {
+        target: process.env.VITE_REFERRAL_API_URL || 'https://57l1rs8m-3000.eun1.devtunnels.ms',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/referral-api/, ''),
+      },
+    },
   },
 
   build: {

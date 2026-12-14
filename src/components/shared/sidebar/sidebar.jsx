@@ -500,6 +500,7 @@ export default function SideBar({ show, handleClose }) {
               <span className={styles.sectionLabel}>REFERRAL</span>
               {renderCard("referral", "Referral", <FaTrophy size={25} className="me-1" />,
                 <>
+                  {renderNavItem("Dashboard", "/referral/dashboard")}
                   {renderNavItem("Agents", "/referral/agents")}
                   {renderNavItem("Payouts", "/referral/payouts")}
                 </>

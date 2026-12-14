@@ -11,6 +11,8 @@ import styles from '../finance.module.scss';
 import EmptyState from "../../shared/empty-state/EmptyState";
 import ReceiptModal from './receipt';
 import { useConfirm } from '../../shared/confirm-modal';
+import ReferralCodeInput from '../../referral/ReferralCodeInput';
+import { recordReferral } from '../../referral/referralApi';
 
 const FeedForm = ({ customers, stages, products, siteId, productTypes, salesCategoryId }) => {
     const activeSite = useSelector((store) => store.activeSite);
@@ -44,6 +46,7 @@ const FeedForm = ({ customers, stages, products, siteId, productTypes, salesCate
     const isHatcheryContext = useIsHatcheryContext();
     const [isWalkIn, setIsWalkIn] = useState(false);
     const [walkInName, setWalkInName] = useState('');
+    const [referralCode, setReferralCode] = useState('');
     const [ConfirmDialog, confirm] = useConfirm();
 
     useEffect(() => {
@@ -347,8 +350,8 @@ const FeedForm = ({ customers, stages, products, siteId, productTypes, salesCate
                 siteId: resolvedSiteId
             };
             const payload = (isHatcheryContext && isWalkIn)
-                ? { ...basePayload, customerName: walkInName.trim() }
-                : { ...basePayload, customerId: feedData.customerId };
+                ? { ...basePayload, customerName: walkInName.trim(), ...(referralCode.trim() ? { referralCode: referralCode.trim() } : {}) }
+                : { ...basePayload, customerId: feedData.customerId, ...(referralCode.trim() ? { referralCode: referralCode.trim() } : {}) };
             const saleResponse = await Api.post('/sales', payload);
 
             if (saleResponse.status < 200 || saleResponse.status >= 300) {
@@ -358,6 +361,29 @@ const FeedForm = ({ customers, stages, products, siteId, productTypes, salesCate
             const transactionId = saleResponse.data.data?.transactionId;
             if (!transactionId) {
                 throw new Error("Transaction ID not found. Please try again.");
+            }
+
+            if (referralCode.trim()) {
+                const matchedCust = customer.find((c) => c.id === feedData.customerId);
+                const netOrderAmount = Math.max(0, totalPrice - (feedData.category === 'Marketer' ? 0 : (Number(feedData.discount) || 0)));
+                const paidAmount = ["customer_balance", "Credit"].includes(feedData.paymentType)
+                    ? (feedData.paymentType === 'customer_balance' ? netOrderAmount : 0)
+                    : (Number(feedData.amountPaid) || 0);
+                recordReferral({
+                    referralCode: referralCode.trim(),
+                    saleReference: saleResponse.data.data?.receiptNumber || String(transactionId),
+                    saleId: String(transactionId),
+                    channel: 'in_store',
+                    orderAmount: netOrderAmount,
+                    amountPaid: paidAmount,
+                    transactionDate: new Date().toISOString(),
+                    customer: {
+                        key: feedData.customerId ? `customer:${feedData.customerId}` : `walkin:${(walkInName.trim() || 'guest').toLowerCase()}`,
+                        name: matchedCust?.fullName || matchedCust?.name || walkInName.trim() || feedData.fullName || undefined,
+                        email: matchedCust?.email || undefined,
+                        phone: matchedCust?.phoneNumber || matchedCust?.phone || undefined,
+                    },
+                }).catch((e) => console.warn('Referral recording skipped:', e));
             }
 
             toast.update(salesToast, {
@@ -662,6 +688,11 @@ const FeedForm = ({ customers, stages, products, siteId, productTypes, salesCate
                                 />
                             </Col>
                         )}
+                    </Row>
+                    <Row className="mb-3">
+                        <Col md={6}>
+                            <ReferralCodeInput value={referralCode} onChange={setReferralCode} />
+                        </Col>
                     </Row>
                     <div className="d-flex justify-content-between">
                         <Button
