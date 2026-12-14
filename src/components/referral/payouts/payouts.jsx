@@ -1,5 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { useSelector } from "react-redux";
+import React, { useCallback, useEffect, useState } from "react";
 import { Badge, Button, Card, Form, Modal, Nav, Spinner, Table } from "react-bootstrap";
 import { toast, ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
@@ -8,49 +7,46 @@ import SideBar from "../../shared/sidebar/sidebar";
 import Header from "../../shared/header/header";
 import styles from "../referral.module.scss";
 import {
-  cancelReferral,
+  approveWithdrawal,
+  declineWithdrawal,
   extractReferralError,
   formatNgn,
-  listReferrals,
-  payoutReferrals,
+  listWithdrawals,
+  markWithdrawalPaid,
 } from "../referralApi";
 
 function statusVariant(status) {
   const s = (status || "").toLowerCase();
-  if (s === "confirmed") return "primary";
+  if (s === "approved") return "primary";
   if (s === "paid") return "success";
-  if (s === "cancelled" || s === "canceled") return "danger";
+  if (s === "declined" || s === "rejected") return "danger";
   return "warning";
 }
 
 export default function ReferralPayouts() {
   const [showSidebar, setShowSidebar] = useState(false);
-  const user = useSelector((store) => store.user);
-  const adminActor = user?.id || user?.email || user?.username || "admin";
-
-  const [tab, setTab] = useState("confirmed");
+  const [tab, setTab] = useState("pending");
   const [loading, setLoading] = useState(true);
   const [items, setItems] = useState([]);
-  const [selectedIds, setSelectedIds] = useState([]);
+  const [busyId, setBusyId] = useState(null);
 
-  // Payout modal
-  const [showPayoutModal, setShowPayoutModal] = useState(false);
+  // Mark paid modal
+  const [payTarget, setPayTarget] = useState(null);
   const [payoutRef, setPayoutRef] = useState("");
   const [payingOut, setPayingOut] = useState(false);
 
-  // Cancel modal
-  const [cancelTarget, setCancelTarget] = useState(null);
-  const [cancelReason, setCancelReason] = useState("");
-  const [cancelling, setCancelling] = useState(false);
+  // Decline modal
+  const [declineTarget, setDeclineTarget] = useState(null);
+  const [declineReason, setDeclineReason] = useState("");
+  const [declining, setDeclining] = useState(false);
 
-  const loadReferrals = useCallback(async () => {
+  const loadWithdrawals = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await listReferrals({ status: tab, limit: 100 });
+      const res = await listWithdrawals({ status: tab, limit: 100 });
       setItems(res.items || []);
-      setSelectedIds([]);
     } catch (err) {
-      toast.error(extractReferralError(err, "Failed to load referrals."));
+      toast.error(extractReferralError(err, "Failed to load withdrawal requests."));
       setItems([]);
     } finally {
       setLoading(false);
@@ -58,91 +54,58 @@ export default function ReferralPayouts() {
   }, [tab]);
 
   useEffect(() => {
-    loadReferrals();
-  }, [loadReferrals]);
+    loadWithdrawals();
+  }, [loadWithdrawals]);
 
-  const toggleSelect = (id) => {
-    setSelectedIds((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
-    );
-  };
-
-  const toggleSelectAll = () => {
-    if (selectedIds.length === items.length) {
-      setSelectedIds([]);
-    } else {
-      setSelectedIds(items.map((r) => r.id));
+  const handleApprove = async (w) => {
+    setBusyId(w.id);
+    try {
+      await approveWithdrawal(w.id);
+      toast.success(`Withdrawal #${w.reference || w.id} approved.`);
+      await loadWithdrawals();
+    } catch (err) {
+      toast.error(extractReferralError(err, "Could not approve withdrawal."));
+    } finally {
+      setBusyId(null);
     }
   };
 
-  const selectedTotal = useMemo(() => {
-    const idSet = new Set(selectedIds);
-    return items.reduce((sum, r) => {
-      if (!idSet.has(r.id)) return sum;
-      return sum + (Number(r.availableCommission) || Number(r.commissionAmount) || 0);
-    }, 0);
-  }, [items, selectedIds]);
-
-  const handleOpenPayout = () => {
-    if (selectedIds.length === 0) {
-      toast.info("Select at least one confirmed referral to pay out.");
-      return;
-    }
-    const now = new Date();
-    const defaultRef = `TRF-${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}${String(now.getDate()).padStart(2, "0")}-${String(Date.now()).slice(-4)}`;
-    setPayoutRef(defaultRef);
-    setShowPayoutModal(true);
-  };
-
-  const handleConfirmPayout = async (e) => {
+  const handleConfirmPay = async (e) => {
     e.preventDefault();
-    if (!payoutRef.trim()) {
-      toast.error("Enter a bank transfer / payout reference.");
-      return;
-    }
+    if (!payTarget) return;
     setPayingOut(true);
     try {
-      const res = await payoutReferrals({
-        referralIds: selectedIds,
-        payoutReference: payoutRef.trim(),
-        paidBy: String(adminActor),
-      });
-      toast.success(
-        `Paid out ${res?.paidCount ?? selectedIds.length} referral(s) · ${formatNgn(
-          res?.totalPaid ?? selectedTotal
-        )}`
-      );
-      setShowPayoutModal(false);
-      setSelectedIds([]);
-      await loadReferrals();
+      await markWithdrawalPaid(payTarget.id, { payoutReference: payoutRef.trim() });
+      toast.success(`Withdrawal #${payTarget.reference || payTarget.id} marked as paid.`);
+      setPayTarget(null);
+      setPayoutRef("");
+      await loadWithdrawals();
     } catch (err) {
-      toast.error(extractReferralError(err, "Payout failed."));
+      toast.error(extractReferralError(err, "Could not mark withdrawal as paid."));
     } finally {
       setPayingOut(false);
     }
   };
 
-  const handleConfirmCancel = async () => {
-    if (!cancelTarget) return;
-    const trimmed = cancelReason.trim();
+  const handleConfirmDecline = async (e) => {
+    e.preventDefault();
+    if (!declineTarget) return;
+    const trimmed = declineReason.trim();
     if (trimmed.length < 3 || trimmed.length > 500) {
-      toast.error("Cancellation reason must be between 3 and 500 characters.");
+      toast.error("Decline reason must be between 3 and 500 characters.");
       return;
     }
-    setCancelling(true);
+    setDeclining(true);
     try {
-      await cancelReferral(cancelTarget.id, {
-        reason: trimmed,
-        cancelledBy: String(adminActor),
-      });
-      toast.success("Referral cancelled.");
-      setCancelTarget(null);
-      setCancelReason("");
-      await loadReferrals();
+      await declineWithdrawal(declineTarget.id, { reason: trimmed });
+      toast.success(`Withdrawal #${declineTarget.reference || declineTarget.id} declined.`);
+      setDeclineTarget(null);
+      setDeclineReason("");
+      await loadWithdrawals();
     } catch (err) {
-      toast.error(extractReferralError(err, "Could not cancel referral."));
+      toast.error(extractReferralError(err, "Could not decline withdrawal."));
     } finally {
-      setCancelling(false);
+      setDeclining(false);
     }
   };
 
@@ -159,228 +122,232 @@ export default function ReferralPayouts() {
         <section className={styles.content}>
           <div className="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
             <div>
-              <h2 className="mb-1 fw-bold">Payout Requests & Histories</h2>
+              <h2 className="mb-1 fw-bold">Withdrawal Requests &amp; Payouts</h2>
               <p className="text-muted mb-0">
-                Select confirmed referrals to mark as paid out, or review payout history.
+                Review agent withdrawal requests, approve or decline pending requests, and mark approved payouts as paid.
               </p>
             </div>
-            <div className="d-flex gap-2">
-              {tab === "confirmed" && selectedIds.length > 0 && (
-                <Button variant="success" size="sm" onClick={handleOpenPayout}>
-                  Pay Out Selected ({selectedIds.length} · {formatNgn(selectedTotal)})
-                </Button>
-              )}
-              <Button variant="outline-primary" size="sm" onClick={loadReferrals} disabled={loading}>
-                {loading ? "Refreshing..." : "Refresh"}
-              </Button>
-            </div>
+            <Button variant="outline-primary" size="sm" onClick={loadWithdrawals} disabled={loading}>
+              {loading ? "Refreshing..." : "Refresh"}
+            </Button>
           </div>
 
           <Card className="shadow-sm border-0">
             <Card.Header className="bg-white pt-3 pb-0">
               <Nav variant="tabs" activeKey={tab} onSelect={(k) => k && setTab(k)}>
                 <Nav.Item>
-                  <Nav.Link eventKey="confirmed">Payable (Confirmed)</Nav.Link>
+                  <Nav.Link eventKey="pending">Pending</Nav.Link>
+                </Nav.Item>
+                <Nav.Item>
+                  <Nav.Link eventKey="approved">Approved (Ready to Pay)</Nav.Link>
                 </Nav.Item>
                 <Nav.Item>
                   <Nav.Link eventKey="paid">Paid History</Nav.Link>
                 </Nav.Item>
                 <Nav.Item>
-                  <Nav.Link eventKey="pending">Pending</Nav.Link>
-                </Nav.Item>
-                <Nav.Item>
-                  <Nav.Link eventKey="cancelled">Cancelled</Nav.Link>
+                  <Nav.Link eventKey="declined">Declined</Nav.Link>
                 </Nav.Item>
               </Nav>
             </Card.Header>
             <Card.Body className="p-0">
               {loading ? (
-                <div className="text-center py-5">
+                <div className="text-center py-5 text-muted">
                   <Spinner animation="border" size="sm" className="me-2" />
-                  Loading {tab} referrals...
+                  Loading {tab} withdrawals...
                 </div>
               ) : (
-                <Table responsive hover className="align-middle mb-0">
-                  <thead className="table-light">
-                    <tr>
-                      {tab === "confirmed" && (
-                        <th style={{ width: 42 }}>
-                          <Form.Check
-                            type="checkbox"
-                            checked={items.length > 0 && selectedIds.length === items.length}
-                            onChange={toggleSelectAll}
-                          />
-                        </th>
-                      )}
-                      <th>Sale Ref</th>
-                      <th>Agent</th>
-                      <th>Channel</th>
-                      <th>Order / Paid</th>
-                      <th>Commission</th>
-                      <th>Status / Payout Ref</th>
-                      <th className="text-end">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {items.length === 0 ? (
+                <div className="table-responsive">
+                  <Table hover className="mb-0 align-middle">
+                    <thead className="table-light">
                       <tr>
-                        <td colSpan={tab === "confirmed" ? 8 : 7} className="text-center text-muted py-4">
-                          No {tab} referrals found.
-                        </td>
+                        <th>Reference</th>
+                        <th>Agent</th>
+                        <th>Bank Details</th>
+                        <th className="text-end">Amount</th>
+                        <th className="text-end">Fee</th>
+                        <th className="text-end">Net Transfer</th>
+                        <th>Due / Paid Date</th>
+                        <th>Status</th>
+                        <th className="text-end">Actions</th>
                       </tr>
-                    ) : (
-                      items.map((r) => {
-                        const avail = Number(r.availableCommission) || 0;
-                        const pend = Number(r.pendingCommission) || 0;
-                        const canCancel = tab === "confirmed" || tab === "pending";
-                        return (
-                          <tr key={r.id}>
-                            {tab === "confirmed" && (
-                              <td>
-                                <Form.Check
-                                  type="checkbox"
-                                  checked={selectedIds.includes(r.id)}
-                                  onChange={() => toggleSelect(r.id)}
-                                />
+                    </thead>
+                    <tbody>
+                      {items.length === 0 ? (
+                        <tr>
+                          <td colSpan={9} className="text-center py-5 text-muted">
+                            No {tab} withdrawal requests found.
+                          </td>
+                        </tr>
+                      ) : (
+                        items.map((w) => {
+                          const bank = w.bankDetails || w;
+                          const dateStr = w.paidAt || w.paymentDueDate || w.createdAt;
+                          return (
+                            <tr key={w.id || w.reference}>
+                              <td className="font-monospace small fw-semibold">
+                                {w.reference || `#${w.id}`}
+                                {w.payoutReference && (
+                                  <div className="text-muted" style={{ fontSize: 11 }}>
+                                    Ref: {w.payoutReference}
+                                  </div>
+                                )}
                               </td>
-                            )}
-                            <td>
-                              <div className="fw-semibold">{r.saleReference || `#${r.id}`}</div>
-                              <small className="text-muted">
-                                {r.transactionDate
-                                  ? new Date(r.transactionDate).toLocaleDateString()
-                                  : ""}
-                              </small>
-                            </td>
-                            <td>
-                              <div className="fw-semibold">
-                                {r.agent?.fullname || r.agentName || r.agentId || "—"}
-                              </div>
-                              <small className="text-muted font-monospace">
-                                {r.referralCode || r.agent?.referralCode || ""}
-                              </small>
-                            </td>
-                            <td>
-                              <Badge bg={r.channel === "in_store" ? "secondary" : "info"}>
-                                {r.channel === "in_store" ? "In-Store" : "Online"}
-                              </Badge>
-                            </td>
-                            <td>
-                              <div>{formatNgn(r.orderAmount)}</div>
-                              <small className="text-muted">Paid: {formatNgn(r.amountPaid)}</small>
-                            </td>
-                            <td>
-                              <div className="fw-bold text-success">{formatNgn(avail)}</div>
-                              {pend > 0 && (
-                                <small className="text-warning">+{formatNgn(pend)} pending</small>
-                              )}
-                            </td>
-                            <td>
-                              <Badge bg={statusVariant(r.status)} className="text-capitalize">
-                                {r.status}
-                              </Badge>
-                              {r.payoutReference && (
-                                <div className="small text-muted font-monospace mt-1">
-                                  {r.payoutReference}
+                              <td>
+                                <div className="fw-semibold">
+                                  {w.agent?.fullname || w.agentName || w.agentId || "—"}
                                 </div>
-                              )}
-                              {r.reason && (
-                                <div className="small text-danger mt-1">{r.reason}</div>
-                              )}
-                            </td>
-                            <td className="text-end">
-                              {canCancel ? (
-                                <Button
-                                  size="sm"
-                                  variant="outline-danger"
-                                  onClick={() => {
-                                    setCancelTarget(r);
-                                    setCancelReason("");
-                                  }}
-                                >
-                                  Cancel
-                                </Button>
-                              ) : (
-                                <span className="text-muted small">—</span>
-                              )}
-                            </td>
-                          </tr>
-                        );
-                      })
-                    )}
-                  </tbody>
-                </Table>
+                                <div className="small text-muted">
+                                  {w.agent?.email || w.agentId || ""}
+                                </div>
+                              </td>
+                              <td className="small">
+                                <div className="fw-semibold">{bank.bankName || "—"}</div>
+                                <div className="text-muted">
+                                  {bank.accountNumber || ""}{" "}
+                                  {bank.accountName ? `· ${bank.accountName}` : ""}
+                                </div>
+                              </td>
+                              <td className="text-end">{formatNgn(w.amount)}</td>
+                              <td className="text-end text-muted">{formatNgn(w.fee)}</td>
+                              <td className="text-end fw-bold text-success">
+                                {formatNgn(w.netAmount ?? w.amount)}
+                              </td>
+                              <td className="small text-muted">
+                                {dateStr ? new Date(dateStr).toLocaleDateString() : "—"}
+                              </td>
+                              <td>
+                                <Badge bg={statusVariant(w.status)} className="text-capitalize">
+                                  {w.status || tab}
+                                </Badge>
+                                {w.declineReason && (
+                                  <div className="small text-danger mt-1">{w.declineReason}</div>
+                                )}
+                              </td>
+                              <td className="text-end">
+                                <div className="d-inline-flex gap-2">
+                                  {tab === "pending" && (
+                                    <Button
+                                      size="sm"
+                                      variant="outline-primary"
+                                      disabled={busyId === w.id}
+                                      onClick={() => handleApprove(w)}
+                                    >
+                                      {busyId === w.id ? "Approving..." : "Approve"}
+                                    </Button>
+                                  )}
+                                  {tab === "approved" && (
+                                    <Button
+                                      size="sm"
+                                      variant="success"
+                                      onClick={() => {
+                                        setPayTarget(w);
+                                        setPayoutRef("");
+                                      }}
+                                    >
+                                      Mark Paid
+                                    </Button>
+                                  )}
+                                  {(tab === "pending" || tab === "approved") && (
+                                    <Button
+                                      size="sm"
+                                      variant="outline-danger"
+                                      onClick={() => {
+                                        setDeclineTarget(w);
+                                        setDeclineReason("");
+                                      }}
+                                    >
+                                      Decline
+                                    </Button>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </Table>
+                </div>
               )}
             </Card.Body>
           </Card>
+        </section>
+      </div>
 
-          {/* Payout Confirmation Modal */}
-          <Modal show={showPayoutModal} onHide={() => setShowPayoutModal(false)} centered>
-            <Form onSubmit={handleConfirmPayout}>
-              <Modal.Header closeButton>
-                <Modal.Title>Confirm Referral Payout</Modal.Title>
-              </Modal.Header>
-              <Modal.Body>
+      {/* Mark Paid Modal */}
+      <Modal show={Boolean(payTarget)} onHide={() => !payingOut && setPayTarget(null)} centered>
+        <Form onSubmit={handleConfirmPay}>
+          <Modal.Header closeButton>
+            <Modal.Title>Mark Withdrawal as Paid</Modal.Title>
+          </Modal.Header>
+          <Modal.Body>
+            {payTarget && (
+              <>
                 <p className="mb-3">
-                  You are marking <strong>{selectedIds.length}</strong> confirmed referral(s) as{" "}
-                  <strong>Paid</strong> for a total of{" "}
-                  <strong className="text-success">{formatNgn(selectedTotal)}</strong>.
+                  Confirm that <strong>{formatNgn(payTarget.netAmount ?? payTarget.amount)}</strong>{" "}
+                  has been transferred to{" "}
+                  <strong>{payTarget.agent?.fullname || payTarget.agentId}</strong>.
                 </p>
                 <Form.Group>
-                  <Form.Label className="small fw-semibold">Bank Transfer / Payout Reference</Form.Label>
+                  <Form.Label>Bank Transfer / Payout Reference (optional)</Form.Label>
                   <Form.Control
-                    type="text"
-                    placeholder="e.g. TRF-2026-0001"
                     value={payoutRef}
                     onChange={(e) => setPayoutRef(e.target.value)}
+                    placeholder="e.g. TRF-20261218-0001"
+                  />
+                </Form.Group>
+              </>
+            )}
+          </Modal.Body>
+          <Modal.Footer>
+            <Button variant="secondary" onClick={() => setPayTarget(null)} disabled={payingOut}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="success" disabled={payingOut}>
+              {payingOut ? "Saving..." : "Confirm Paid"}
+            </Button>
+          </Modal.Footer>
+        </Form>
+      </Modal>
+
+      {/* Decline Modal */}
+      <Modal show={Boolean(declineTarget)} onHide={() => !declining && setDeclineTarget(null)} centered>
+        <Form onSubmit={handleConfirmDecline}>
+          <Modal.Header closeButton>
+            <Modal.Title>Decline Withdrawal Request</Modal.Title>
+          </Modal.Header>
+          <Modal.Body>
+            {declineTarget && (
+              <>
+                <p className="mb-3">
+                  Declining withdrawal{" "}
+                  <strong>{declineTarget.reference || `#${declineTarget.id}`}</strong> (
+                  {formatNgn(declineTarget.amount)}). This reason will be shown to the agent.
+                </p>
+                <Form.Group>
+                  <Form.Label>Reason (3–500 characters)</Form.Label>
+                  <Form.Control
+                    as="textarea"
+                    rows={3}
+                    value={declineReason}
+                    onChange={(e) => setDeclineReason(e.target.value)}
+                    placeholder="e.g. Bank details could not be verified"
                     required
                   />
                 </Form.Group>
-              </Modal.Body>
-              <Modal.Footer>
-                <Button variant="light" onClick={() => setShowPayoutModal(false)}>
-                  Cancel
-                </Button>
-                <Button type="submit" variant="success" disabled={payingOut}>
-                  {payingOut ? "Processing..." : "Mark as Paid"}
-                </Button>
-              </Modal.Footer>
-            </Form>
-          </Modal>
-
-          {/* Cancel Modal */}
-          <Modal show={Boolean(cancelTarget)} onHide={() => setCancelTarget(null)} centered>
-            <Modal.Header closeButton>
-              <Modal.Title>Cancel Referral Earning</Modal.Title>
-            </Modal.Header>
-            <Modal.Body>
-              <p className="small text-muted">
-                Cancelling referral{" "}
-                <strong>{cancelTarget?.saleReference || `#${cancelTarget?.id}`}</strong>. A reason
-                is required (3–500 characters).
-              </p>
-              <Form.Group>
-                <Form.Label className="small fw-semibold">Reason</Form.Label>
-                <Form.Control
-                  as="textarea"
-                  rows={3}
-                  placeholder="e.g. Customer returned the goods"
-                  value={cancelReason}
-                  onChange={(e) => setCancelReason(e.target.value)}
-                />
-              </Form.Group>
-            </Modal.Body>
-            <Modal.Footer>
-              <Button variant="light" onClick={() => setCancelTarget(null)}>
-                Close
-              </Button>
-              <Button variant="danger" disabled={cancelling} onClick={handleConfirmCancel}>
-                {cancelling ? "Cancelling..." : "Confirm Cancel"}
-              </Button>
-            </Modal.Footer>
-          </Modal>
-        </section>
-      </div>
+              </>
+            )}
+          </Modal.Body>
+          <Modal.Footer>
+            <Button variant="secondary" onClick={() => setDeclineTarget(null)} disabled={declining}>
+              Close
+            </Button>
+            <Button type="submit" variant="danger" disabled={declining}>
+              {declining ? "Declining..." : "Decline Request"}
+            </Button>
+          </Modal.Footer>
+        </Form>
+      </Modal>
     </section>
   );
 }

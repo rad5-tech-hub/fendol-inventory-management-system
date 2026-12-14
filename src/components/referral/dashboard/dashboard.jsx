@@ -14,8 +14,8 @@ import {
   extractReferralError,
   formatNgn,
   getCommissionSettings,
-  listAgents,
   listReferrals,
+  retryUnsentReferrals,
   updateCommissionSetting,
 } from "../referralApi";
 
@@ -40,7 +40,7 @@ export default function ReferralDashboard() {
   const adminActor = user?.id || user?.email || user?.username || "admin";
 
   const [loading, setLoading] = useState(true);
-  const [agents, setAgents] = useState([]);
+  const [retrying, setRetrying] = useState(false);
   const [referrals, setReferrals] = useState([]);
   const [statusFilter, setStatusFilter] = useState("all");
   const [search, setSearch] = useState("");
@@ -63,22 +63,22 @@ export default function ReferralDashboard() {
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [agentsRes, refRes, commRes] = await Promise.allSettled([
-        listAgents(),
+      const [refRes, commRes] = await Promise.allSettled([
         listReferrals({ limit: 100 }),
         getCommissionSettings(),
       ]);
 
-      if (agentsRes.status === "fulfilled") {
-        setAgents(agentsRes.value || []);
-      }
       if (refRes.status === "fulfilled") {
         setReferrals(refRes.value?.items || []);
+      } else {
+        toast.error(extractReferralError(refRes.reason, "Failed to load referrals."));
       }
       if (commRes.status === "fulfilled") {
         setCommissionRows(commRes.value?.rows || []);
         setCanAddCommission(Boolean(commRes.value?.canAdd));
         setNextPurchase(commRes.value?.nextPurchase ?? null);
+      } else {
+        toast.error(extractReferralError(commRes.reason, "Failed to load commission settings."));
       }
     } catch (err) {
       toast.error(extractReferralError(err, "Failed to load referral overview."));
@@ -86,6 +86,19 @@ export default function ReferralDashboard() {
       setLoading(false);
     }
   }, []);
+
+  const handleRetryUnsent = async () => {
+    setRetrying(true);
+    try {
+      await retryUnsentReferrals();
+      toast.success("Retried unsent referrals.");
+      await loadAll();
+    } catch (err) {
+      toast.error(extractReferralError(err, "Could not retry unsent referrals."));
+    } finally {
+      setRetrying(false);
+    }
+  };
 
   useEffect(() => {
     loadAll();
@@ -120,9 +133,19 @@ export default function ReferralDashboard() {
       }
     }
 
+    const uniqueAgentIds = new Set();
+    let verifiedCount = 0;
+    for (const r of referrals) {
+      const key = r.agentId || r.agent?.agentId || r.agent?.id || r.referralCode;
+      if (key && !uniqueAgentIds.has(key)) {
+        uniqueAgentIds.add(key);
+        if (r.agent?.isVerified !== false) verifiedCount += 1;
+      }
+    }
+
     return {
-      totalAgents: agents.length,
-      verifiedAgents: agents.filter((a) => a.isVerified).length,
+      totalAgents: uniqueAgentIds.size,
+      verifiedAgents: verifiedCount,
       totalReferrals: referrals.length,
       totalOrderValue,
       pendingCommission,
@@ -132,7 +155,7 @@ export default function ReferralDashboard() {
       confirmedCount,
       paidCount,
     };
-  }, [agents, referrals]);
+  }, [referrals]);
 
   const filteredReferrals = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -260,9 +283,14 @@ export default function ReferralDashboard() {
                 Monitor agents, referred orders, commission liabilities, and commission rate tiers.
               </p>
             </div>
-            <Button variant="outline-primary" size="sm" onClick={loadAll} disabled={loading}>
-              {loading ? "Refreshing..." : "Refresh Data"}
-            </Button>
+            <div className="d-flex gap-2">
+              <Button variant="outline-secondary" size="sm" onClick={handleRetryUnsent} disabled={retrying || loading}>
+                {retrying ? "Retrying..." : "Retry Unsent"}
+              </Button>
+              <Button variant="outline-primary" size="sm" onClick={loadAll} disabled={loading}>
+                {loading ? "Refreshing..." : "Refresh Data"}
+              </Button>
+            </div>
           </div>
 
           {/* KPI Summary Cards */}

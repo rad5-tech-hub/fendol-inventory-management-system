@@ -9,8 +9,8 @@ import styles from "../referral.module.scss";
 import {
   extractReferralError,
   formatNgn,
-  listAgents,
   listReferrals,
+  listWithdrawals,
 } from "../referralApi";
 
 function statusVariant(status) {
@@ -24,8 +24,8 @@ function statusVariant(status) {
 export default function ReferralAgents() {
   const [showSidebar, setShowSidebar] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [agents, setAgents] = useState([]);
   const [referrals, setReferrals] = useState([]);
+  const [withdrawals, setWithdrawals] = useState([]);
   const [search, setSearch] = useState("");
   const [verifiedFilter, setVerifiedFilter] = useState("all");
   const [selectedAgent, setSelectedAgent] = useState(null);
@@ -33,17 +33,17 @@ export default function ReferralAgents() {
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [agentsRes, refRes] = await Promise.allSettled([
-        listAgents(),
+      const [refRes, wdrRes] = await Promise.allSettled([
         listReferrals({ limit: 100 }),
+        listWithdrawals({ limit: 100 }),
       ]);
-      if (agentsRes.status === "fulfilled") {
-        setAgents(agentsRes.value || []);
-      } else {
-        toast.error(extractReferralError(agentsRes.reason, "Failed to load agents."));
-      }
       if (refRes.status === "fulfilled") {
         setReferrals(refRes.value?.items || []);
+      } else {
+        toast.error(extractReferralError(refRes.reason, "Failed to load referrals."));
+      }
+      if (wdrRes.status === "fulfilled") {
+        setWithdrawals(wdrRes.value?.items || []);
       }
     } finally {
       setLoading(false);
@@ -55,43 +55,67 @@ export default function ReferralAgents() {
   }, [loadData]);
 
   const enrichedAgents = useMemo(() => {
-    return agents.map((agent) => {
-      const agentRefs = referrals.filter((r) => {
-        if (agent.agentId && r.agentId === agent.agentId) return true;
-        if (r.agent?.id && agent.id && r.agent.id === agent.id) return true;
-        if (r.agent?.email && agent.email && r.agent.email.toLowerCase() === agent.email.toLowerCase()) return true;
-        return false;
-      });
+    const map = new Map();
 
-      let confirmed = 0;
-      let pending = 0;
-      let paid = 0;
-      let orderVolume = 0;
-
-      for (const r of agentRefs) {
-        const s = (r.status || "").toLowerCase();
-        const avail = Number(r.availableCommission) || 0;
-        const pend = Number(r.pendingCommission) || 0;
-        const comm = avail + pend || Number(r.commissionAmount) || 0;
-        if (s !== "cancelled") orderVolume += Number(r.orderAmount) || 0;
-        if (s === "confirmed") confirmed += avail || comm;
-        else if (s === "pending") pending += comm;
-        else if (s === "paid") paid += avail || comm;
+    const ensureAgent = (key, rawAgent, fallbackCode, fallbackId) => {
+      if (!map.has(key)) {
+        map.set(key, {
+          id: rawAgent?.id || key,
+          agentId: rawAgent?.agentId || fallbackId || key,
+          fullname: rawAgent?.fullname || rawAgent?.name || "Unknown Agent",
+          email: rawAgent?.email || "",
+          phoneNumber: rawAgent?.phoneNumber || rawAgent?.phone || "",
+          isVerified: rawAgent?.isVerified ?? true,
+          referralCode: rawAgent?.referralCode || fallbackCode || "—",
+          agentPublicId: rawAgent?.agentId || fallbackId || `#${rawAgent?.id || key}`,
+          referrals: [],
+          referralCount: 0,
+          confirmed: 0,
+          pending: 0,
+          paid: 0,
+          orderVolume: 0,
+        });
       }
+      return map.get(key);
+    };
 
-      return {
-        ...agent,
-        referralCode: agent.referralCode || agentRefs[0]?.referralCode || "—",
-        agentPublicId: agent.agentId || agentRefs[0]?.agentId || `#${agent.id}`,
-        referrals: agentRefs,
-        referralCount: agentRefs.length,
-        confirmed,
-        pending,
-        paid,
-        orderVolume,
-      };
-    });
-  }, [agents, referrals]);
+    for (const r of referrals) {
+      const key =
+        r.agentId ||
+        r.agent?.agentId ||
+        (r.agent?.id ? `id:${r.agent.id}` : null) ||
+        r.agent?.email?.toLowerCase() ||
+        r.referralCode ||
+        `ref:${r.id}`;
+      const entry = ensureAgent(key, r.agent, r.referralCode, r.agentId);
+      entry.referrals.push(r);
+      entry.referralCount += 1;
+
+      const s = (r.status || "").toLowerCase();
+      const avail = Number(r.availableCommission) || 0;
+      const pend = Number(r.pendingCommission) || 0;
+      const comm = avail + pend || Number(r.commissionAmount) || 0;
+      if (s !== "cancelled" && s !== "canceled") {
+        entry.orderVolume += Number(r.orderAmount) || 0;
+      }
+      if (s === "confirmed") entry.confirmed += avail || comm;
+      else if (s === "pending") entry.pending += comm;
+      else if (s === "paid") entry.paid += avail || comm;
+    }
+
+    for (const w of withdrawals) {
+      const key =
+        w.agentId ||
+        w.agent?.agentId ||
+        (w.agent?.id ? `id:${w.agent.id}` : null) ||
+        w.agent?.email?.toLowerCase();
+      if (key) {
+        ensureAgent(key, w.agent, w.agent?.referralCode, w.agentId);
+      }
+    }
+
+    return Array.from(map.values());
+  }, [referrals, withdrawals]);
 
   const filteredAgents = useMemo(() => {
     const q = search.trim().toLowerCase();
