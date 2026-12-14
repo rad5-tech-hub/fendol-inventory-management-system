@@ -493,7 +493,7 @@ export default function ReferralDashboard() {
                       type="submit"
                       variant="primary"
                       size="sm"
-                      disabled={!canAddCommission || savingRate || !isServiceKeyConfigured()}
+                      disabled={!canAddCommission || savingRate}
                     >
                       {savingRate ? "Saving..." : "Add Commission Tier"}
                     </Button>
