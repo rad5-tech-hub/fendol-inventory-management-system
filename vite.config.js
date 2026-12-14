@@ -7,13 +7,6 @@ export default defineConfig({
   server: {
     port: 3000,
     open: true,
-    proxy: {
-      '/referral-api': {
-        target: process.env.VITE_REFERRAL_API_URL || 'https://dev-referral.fendolgroup.com',
-        changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/referral-api/, ''),
-      },
-    },
   },
 
   build: {

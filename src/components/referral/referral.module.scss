@@ -1,0 +1,42 @@
+@import '../shared/style.scss';
+
+.body {
+  height: 100vh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background-color: #FAFCFF;
+}
+
+.layoutRow {
+  display: flex;
+  flex: 1;
+  overflow: hidden;
+  min-height: 0;
+}
+
+.sidebar {
+  width: $sidebar-width;
+  flex-shrink: 0;
+}
+
+.content {
+  width: $content-width;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  overflow-y: auto;
+  background-color: #FAFCFF;
+  padding: 28px 32px;
+}
+
+@media (max-width: 992px) {
+  .sidebar {
+    width: 0;
+  }
+
+  .content {
+    width: 100%;
+    padding: 20px 16px;
+  }
+}

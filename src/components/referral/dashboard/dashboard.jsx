@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useSelector } from "react-redux";
-import { Alert, Badge, Button, Card, Col, Form, Modal, Row, Spinner, Table } from "react-bootstrap";
+import { Badge, Button, Card, Col, Form, Modal, Row, Spinner, Table } from "react-bootstrap";
 import { toast, ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 import "bootstrap/dist/css/bootstrap.min.css";
 import SideBar from "../../shared/sidebar/sidebar";
 import Header from "../../shared/header/header";
+import styles from "../referral.module.scss";
 import {
   addCommissionSetting,
   cancelReferral,
@@ -13,7 +14,6 @@ import {
   extractReferralError,
   formatNgn,
   getCommissionSettings,
-  isServiceKeyConfigured,
   listAgents,
   listReferrals,
   updateCommissionSetting,
@@ -243,16 +243,16 @@ export default function ReferralDashboard() {
   };
 
   return (
-    <section className="d-flex flex-column min-vh-100">
+    <section className={styles.body}>
       <ToastContainer position="top-right" autoClose={3500} />
       <div className="sticky-top">
         <Header toggleSidebar={() => setShowSidebar(!showSidebar)} />
       </div>
-      <div className="d-flex gap-2 flex-grow-1">
-        <div className={`d-lg-block ${showSidebar ? "d-block" : "d-none"}`}>
+      <div className={styles.layoutRow}>
+        <div className={styles.sidebar}>
           <SideBar show={showSidebar} handleClose={() => setShowSidebar(false)} />
         </div>
-        <section className="flex-grow-1 p-4" style={{ minWidth: 0 }}>
+        <section className={styles.content}>
           <div className="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
             <div>
               <h2 className="mb-1 fw-bold">Referral Overview</h2>
@@ -264,14 +264,6 @@ export default function ReferralDashboard() {
               {loading ? "Refreshing..." : "Refresh Data"}
             </Button>
           </div>
-
-          {!isServiceKeyConfigured() && (
-            <Alert variant="warning" className="mb-4">
-              <strong>Referral Service Key not configured:</strong> Set{" "}
-              <code>VITE_REFERRAL_SERVICE_KEY</code> in your <code>.env</code> file to enable
-              live internal referral records, payouts, and commission settings.
-            </Alert>
-          )}
 
           {/* KPI Summary Cards */}
           <Row className="g-3 mb-4">

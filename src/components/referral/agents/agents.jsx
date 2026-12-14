@@ -1,14 +1,14 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Alert, Badge, Button, Card, Form, Modal, Spinner, Table } from "react-bootstrap";
+import { Badge, Button, Card, Form, Modal, Spinner, Table } from "react-bootstrap";
 import { toast, ToastContainer } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 import "bootstrap/dist/css/bootstrap.min.css";
 import SideBar from "../../shared/sidebar/sidebar";
 import Header from "../../shared/header/header";
+import styles from "../referral.module.scss";
 import {
   extractReferralError,
   formatNgn,
-  isServiceKeyConfigured,
   listAgents,
   listReferrals,
 } from "../referralApi";
@@ -108,16 +108,16 @@ export default function ReferralAgents() {
   }, [enrichedAgents, search, verifiedFilter]);
 
   return (
-    <section className="d-flex flex-column min-vh-100">
+    <section className={styles.body}>
       <ToastContainer position="top-right" autoClose={3500} />
       <div className="sticky-top">
         <Header toggleSidebar={() => setShowSidebar(!showSidebar)} />
       </div>
-      <div className="d-flex gap-2 flex-grow-1">
-        <div className={`d-lg-block ${showSidebar ? "d-block" : "d-none"}`}>
+      <div className={styles.layoutRow}>
+        <div className={styles.sidebar}>
           <SideBar show={showSidebar} handleClose={() => setShowSidebar(false)} />
         </div>
-        <section className="flex-grow-1 p-4" style={{ minWidth: 0 }}>
+        <section className={styles.content}>
           <div className="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-2">
             <div>
               <h2 className="mb-1 fw-bold">All Referral Agents</h2>
@@ -129,13 +129,6 @@ export default function ReferralAgents() {
               {loading ? "Refreshing..." : "Refresh"}
             </Button>
           </div>
-
-          {!isServiceKeyConfigured() && (
-            <Alert variant="warning" className="mb-4">
-              Set <code>VITE_REFERRAL_SERVICE_KEY</code> in <code>.env</code> to load per-agent
-              referral counts and commission totals alongside the agent roster.
-            </Alert>
-          )}
 
           <Card className="shadow-sm border-0">
             <Card.Header className="bg-white py-3 d-flex flex-wrap justify-content-between align-items-center gap-2">
