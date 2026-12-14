@@ -1,7 +1,7 @@
 import axios from 'axios';
 
 const RAW_BASE = (import.meta.env.VITE_REFERRAL_API_URL || '').replace(/\/+$/, '');
-const BASE_URL = import.meta.env.DEV && !RAW_BASE ? '/referral-api' : (RAW_BASE || 'https://57l1rs8m-3000.eun1.devtunnels.ms');
+const BASE_URL = import.meta.env.DEV && !RAW_BASE ? '/referral-api' : (RAW_BASE || 'https://dev-referral.fendolgroup.com');
 const SERVICE_KEY = (import.meta.env.VITE_REFERRAL_SERVICE_KEY || '').trim();
 
 const referralHttp = axios.create({

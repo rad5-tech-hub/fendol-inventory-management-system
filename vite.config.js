@@ -9,7 +9,7 @@ export default defineConfig({
     open: true,
     proxy: {
       '/referral-api': {
-        target: process.env.VITE_REFERRAL_API_URL || 'https://57l1rs8m-3000.eun1.devtunnels.ms',
+        target: process.env.VITE_REFERRAL_API_URL || 'https://dev-referral.fendolgroup.com',
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/referral-api/, ''),
       },
