@@ -57,12 +57,12 @@ export default function ReferralAgents() {
   const enrichedAgents = useMemo(() => {
     const map = new Map();
 
-    const ensureAgent = (key, rawAgent, fallbackCode, fallbackId) => {
+    const ensureAgent = (key, rawAgent, fallbackCode, fallbackId, fallbackName) => {
       if (!map.has(key)) {
         map.set(key, {
           id: rawAgent?.id || key,
           agentId: rawAgent?.agentId || fallbackId || key,
-          fullname: rawAgent?.fullname || rawAgent?.name || "Unknown Agent",
+          fullname: rawAgent?.fullname || rawAgent?.name || fallbackName || "Unknown Agent",
           email: rawAgent?.email || "",
           phoneNumber: rawAgent?.phoneNumber || rawAgent?.phone || "",
           isVerified: rawAgent?.isVerified ?? true,
@@ -75,6 +75,15 @@ export default function ReferralAgents() {
           paid: 0,
           orderVolume: 0,
         });
+      } else {
+        const existing = map.get(key);
+        if (existing.fullname === "Unknown Agent" && (rawAgent?.fullname || rawAgent?.name || fallbackName)) {
+          existing.fullname = rawAgent?.fullname || rawAgent?.name || fallbackName;
+        }
+        if (!existing.email && rawAgent?.email) existing.email = rawAgent.email;
+        if (!existing.phoneNumber && (rawAgent?.phoneNumber || rawAgent?.phone)) {
+          existing.phoneNumber = rawAgent?.phoneNumber || rawAgent?.phone;
+        }
       }
       return map.get(key);
     };
@@ -87,7 +96,7 @@ export default function ReferralAgents() {
         r.agent?.email?.toLowerCase() ||
         r.referralCode ||
         `ref:${r.id}`;
-      const entry = ensureAgent(key, r.agent, r.referralCode, r.agentId);
+      const entry = ensureAgent(key, r.agent, r.referralCode, r.agentId, r.agentName);
       entry.referrals.push(r);
       entry.referralCount += 1;
 
@@ -110,7 +119,7 @@ export default function ReferralAgents() {
         (w.agent?.id ? `id:${w.agent.id}` : null) ||
         w.agent?.email?.toLowerCase();
       if (key) {
-        ensureAgent(key, w.agent, w.agent?.referralCode, w.agentId);
+        ensureAgent(key, w.agent, w.agent?.referralCode, w.agentId, w.agentName);
       }
     }
 
