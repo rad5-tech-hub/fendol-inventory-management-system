@@ -6,6 +6,7 @@ import CustomDropdown from "../../shared/custom-dropdown/CustomDropdown";
 import DataTable from "../../shared/data-table/DataTable";
 import Api from '../../shared/api/apiLink';
 import extractError from '../../shared/utils/extractError';
+import { formatAmountInput, parseAmountValue, sanitizeDecimalInput } from '../../shared/utils/formatAmountInput';
 import useIsHatcheryContext from '../../shared/hooks/useIsHatcheryContext';
 import styles from '../finance.module.scss';
 import EmptyState from "../../shared/empty-state/EmptyState";
@@ -180,7 +181,7 @@ const SalesForm = ({ customers, stages, products, siteId, productTypes, salesCat
 
     const calculateTotalBalance = () => {
         const discountedPrice = calculateDiscountedPrice();    
-        return discountedPrice - (dryData.amountPaid || 0);
+        return discountedPrice - (parseAmountValue(dryData.amountPaid) || 0);
     };
 
     const handleNextStep = () => {
@@ -274,7 +275,7 @@ const SalesForm = ({ customers, stages, products, siteId, productTypes, salesCat
                 paymentType: dryData.paymentType?.toLowerCase(),
                 discount: dryData.category === 'Marketer' ? 0 : (Number(dryData.discount) || 0),
                 description: dryData.description,
-                amountPaid: dryData.amountPaid,
+                amountPaid: parseAmountValue(dryData.amountPaid),
                 salesCategoryId: dryFishTypeId,
                 siteId: resolvedSiteId
             };
@@ -600,17 +601,15 @@ const SalesForm = ({ customers, stages, products, siteId, productTypes, salesCat
                             <Form.Control
                             placeholder="Enter amount paid"
                             type="text"
+                            inputMode="decimal"
                             name="amountPaid"
-                            value={
-                                dryData.amountPaid !== null && dryData.amountPaid !== ""
-                                ? new Intl.NumberFormat().format(dryData.amountPaid)
-                                : ""
-                            }
+                            value={formatAmountInput(dryData.amountPaid)}
                             onChange={(e) => {
-                                const value = e.target.value.replace(/,/g, "");
+                                const sanitized = sanitizeDecimalInput(e.target.value);
+                                if (sanitized === null) return;
                                 setDryData({
                                 ...dryData,
-                                amountPaid: value ? parseFloat(value) : null,
+                                amountPaid: sanitized === "" ? null : sanitized,
                                 });
                             }}
                             className={`py-2 bg-light-subtle shadow-none border-1 ${styles.inputs}`}

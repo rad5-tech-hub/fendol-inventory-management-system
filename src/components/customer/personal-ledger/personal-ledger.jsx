@@ -8,6 +8,7 @@ import styles from '../customer.module.scss';
 import { BsCalendar3, BsPlusLg, BsPrinter, BsX } from "react-icons/bs";
 import Api from "../../shared/api/apiLink";
 import extractError from '../../shared/utils/extractError';
+import { formatAmountInput, parseAmountValue, sanitizeDecimalInput } from '../../shared/utils/formatAmountInput';
 import { toast, ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 import { Button, Form, Modal, Spinner } from 'react-bootstrap';
@@ -256,8 +257,10 @@ export default function PersonalLedger() {
   };
 
   const handleAmountChange = (e) => {
-    const value = e.target.value.replace(/,/g, '');
-    setAmountPaid(value ? Number(value) : "");
+    const sanitized = sanitizeDecimalInput(e.target.value);
+    if (sanitized !== null) {
+      setAmountPaid(sanitized);
+    }
   };
 
   const handleSalesTypeChange = (val) => {
@@ -305,7 +308,8 @@ export default function PersonalLedger() {
   };
 
   const handleSubmitAmountPaid = async () => {
-    if (!amountPaid) {
+    const parsedAmount = parseAmountValue(amountPaid);
+    if (!parsedAmount || parsedAmount <= 0) {
       toast.error("Please enter an amount to pay.", { autoClose: 3000 });
       return;
     }
@@ -319,7 +323,7 @@ export default function PersonalLedger() {
       const paymentData = {
         customerId,
         saleId: selectedPendingSale || null,
-        amountPaid: Number(amountPaid),
+        amountPaid: parsedAmount,
         paymentType: salesType.toLowerCase(),
         description: description || "",
       };
@@ -683,8 +687,9 @@ export default function PersonalLedger() {
             <Form.Label className="fw-semibold" style={{ fontSize: '14px', color: '#374151' }}>Amount Paid</Form.Label>
             <Form.Control
               type="text"
+              inputMode="decimal"
               className={`py-2 bg-light-subtle shadow-none border-1 ${styles.inputs}`}
-              value={amountPaid ? Number(amountPaid).toLocaleString() : ""}
+              value={formatAmountInput(amountPaid)}
               onChange={handleAmountChange}
               placeholder="Enter amount"
             />

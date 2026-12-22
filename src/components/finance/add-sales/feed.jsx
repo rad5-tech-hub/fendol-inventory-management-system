@@ -6,6 +6,7 @@ import CustomDropdown from "../../shared/custom-dropdown/CustomDropdown";
 import DataTable from "../../shared/data-table/DataTable";
 import Api from '../../shared/api/apiLink';
 import extractError from '../../shared/utils/extractError';
+import { formatAmountInput, parseAmountValue, sanitizeDecimalInput } from '../../shared/utils/formatAmountInput';
 import useIsHatcheryContext from '../../shared/hooks/useIsHatcheryContext';
 import styles from '../finance.module.scss';
 import EmptyState from "../../shared/empty-state/EmptyState";
@@ -250,7 +251,7 @@ const FeedForm = ({ customers, stages, products, siteId, productTypes, salesCate
 
     const calculateTotalBalance = () => {
         const discountedPrice = calculateDiscountedPrice();
-        return discountedPrice - (feedData.amountPaid || 0);
+        return discountedPrice - (parseAmountValue(feedData.amountPaid) || 0);
     };
 
     const handleNextStep = () => {
@@ -344,7 +345,7 @@ const FeedForm = ({ customers, stages, products, siteId, productTypes, salesCate
                 paymentType: feedData.paymentType?.toLowerCase(),
                 discount: feedData.category === 'Marketer' ? 0 : (Number(feedData.discount) || 0),
                 description: feedData.description,
-                amountPaid: feedData.amountPaid,
+                amountPaid: parseAmountValue(feedData.amountPaid),
                 salesCategoryId: feedTypeId,
                 siteId: resolvedSiteId
             };
@@ -647,17 +648,15 @@ const FeedForm = ({ customers, stages, products, siteId, productTypes, salesCate
                                 <Form.Control
                                     placeholder="Enter amount paid"
                                     type="text"
+                                    inputMode="decimal"
                                     name="amountPaid"
-                                    value={
-                                        feedData.amountPaid !== null && feedData.amountPaid !== ""
-                                            ? new Intl.NumberFormat().format(feedData.amountPaid)
-                                            : ""
-                                    }
+                                    value={formatAmountInput(feedData.amountPaid)}
                                     onChange={(e) => {
-                                        const value = e.target.value.replace(/,/g, "");
+                                        const sanitized = sanitizeDecimalInput(e.target.value);
+                                        if (sanitized === null) return;
                                         setFeedData({
                                             ...feedData,
-                                            amountPaid: value ? parseFloat(value) : null,
+                                            amountPaid: sanitized === "" ? null : sanitized,
                                         });
                                     }}
                                     className={`py-2 bg-light-subtle shadow-none border-1 ${styles.inputs}`}

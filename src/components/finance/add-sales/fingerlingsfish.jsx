@@ -5,6 +5,7 @@ import { useSelector } from "react-redux";
 import CustomDropdown from "../../shared/custom-dropdown/CustomDropdown";
 import Api from "../../shared/api/apiLink";
 import extractError from "../../shared/utils/extractError";
+import { formatAmountInput, parseAmountValue, sanitizeDecimalInput } from "../../shared/utils/formatAmountInput";
 import useIsHatcheryContext from '../../shared/hooks/useIsHatcheryContext';
 import styles from "../finance.module.scss";
 import ReceiptModal from "./receipt";
@@ -191,7 +192,7 @@ const FingerlingsForm = ({ customers, stages, products, siteId, productTypes, sa
   // Calculate total balance
   const calculateTotalBalance = () => {
     const discountedPrice = calculateDiscountedPrice();
-    return discountedPrice - (fingerlingsData.amountPaid || 0);
+    return discountedPrice - (parseAmountValue(fingerlingsData.amountPaid) || 0);
   };
 
   // Fetch customers
@@ -242,7 +243,7 @@ const FingerlingsForm = ({ customers, stages, products, siteId, productTypes, sa
         paymentType: fingerlingsData.paymentType?.toLowerCase(),
         discount: fingerlingsData.category === "Marketer" ? 0 : (Number(fingerlingsData.discount) || 0),
         description: fingerlingsData.description,
-        amountPaid: fingerlingsData.amountPaid,
+        amountPaid: parseAmountValue(fingerlingsData.amountPaid),
         salesCategoryId: fingerlingsTypeId,
         pondId: fingerlingsData.pondId || undefined,
         siteId: resolvedSiteId
@@ -551,17 +552,15 @@ const FingerlingsForm = ({ customers, stages, products, siteId, productTypes, sa
               <Form.Control
                 placeholder="Enter amount paid"
                 type="text"
+                inputMode="decimal"
                 name="amountPaid"
-                value={
-                  fingerlingsData.amountPaid !== null && fingerlingsData.amountPaid !== ""
-                    ? new Intl.NumberFormat().format(fingerlingsData.amountPaid)
-                    : ""
-                }
+                value={formatAmountInput(fingerlingsData.amountPaid)}
                 onChange={(e) => {
-                  const value = e.target.value.replace(/,/g, "");
+                  const sanitized = sanitizeDecimalInput(e.target.value);
+                  if (sanitized === null) return;
                   setFingerlingsData({
                     ...fingerlingsData,
-                    amountPaid: value ? parseFloat(value) : null,
+                    amountPaid: sanitized === "" ? null : sanitized,
                   });
                 }}
                 className={`py-2 bg-light-subtle shadow-none border-1 ${styles.inputs}`}

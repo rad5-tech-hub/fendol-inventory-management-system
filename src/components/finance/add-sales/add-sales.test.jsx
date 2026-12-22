@@ -193,3 +193,63 @@ it('sends the picked Water sales type ID instead of Feed ID when creating a sale
     )
   })
 })
+
+it('allows entering decimal amounts in Amount Paid and submits numeric value', async () => {
+  renderAddSales()
+
+  const triggers = await screen.findAllByRole('button', { name: /select sales type/i })
+  fireEvent.click(triggers[0])
+  fireEvent.click(await screen.findByRole('option', { name: 'Feed Bag' }))
+
+  await waitFor(() => {
+    expect(mockApiV2Get).toHaveBeenCalledWith('/api/v1/products?productType=pt-feed-bag')
+  })
+
+  fireEvent.click(await screen.findByRole('checkbox'))
+  fireEvent.change(screen.getByPlaceholderText('Enter no. of bags'), { target: { value: '3' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+
+  const customerInput = await screen.findByPlaceholderText('Search Name...')
+  fireEvent.change(customerInput, { target: { value: 'Jane' } })
+  fireEvent.click(await screen.findByText('Jane Doe (Customer)'))
+
+  fireEvent.change(screen.getByPlaceholderText('Enter description'), {
+    target: { value: 'Decimal amount sale' },
+  })
+
+  fireEvent.click(screen.getByRole('button', { name: /select payment type/i }))
+  fireEvent.click(screen.getByRole('option', { name: 'Cash' }))
+
+  const amountInput = screen.getByPlaceholderText('Enter amount paid')
+
+  // Typing integer part
+  fireEvent.change(amountInput, { target: { value: '1500' } })
+  expect(amountInput.value).toBe('1,500')
+
+  // Typing trailing decimal point should be preserved
+  fireEvent.change(amountInput, { target: { value: '1,500.' } })
+  expect(amountInput.value).toBe('1,500.')
+
+  // Typing trailing zero after decimal point should be preserved
+  fireEvent.change(amountInput, { target: { value: '1,500.0' } })
+  expect(amountInput.value).toBe('1,500.0')
+
+  // Completing decimal amount
+  fireEvent.change(amountInput, { target: { value: '1,500.05' } })
+  expect(amountInput.value).toBe('1,500.05')
+
+  // Rejects second decimal point or invalid characters
+  fireEvent.change(amountInput, { target: { value: '1,500.05.' } })
+  expect(amountInput.value).toBe('1,500.05')
+
+  fireEvent.click(screen.getByRole('button', { name: 'Add Sale' }))
+
+  await waitFor(() => {
+    expect(mockApiPost).toHaveBeenCalledWith(
+      '/sales',
+      expect.objectContaining({
+        amountPaid: 1500.05,
+      })
+    )
+  })
+})
